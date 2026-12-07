@@ -1,0 +1,12 @@
+# Checkov configuration. Every skip is documented with the reason it does not apply.
+compact: true
+quiet: true
+skip-download: true
+skip-check:
+  # Registry modules are pinned to exact versions (e.g. version = "0.23.0") and the
+  # provider lock file pins hashes. CKV_TF_1 targets git sources; a commit hash cannot
+  # be expressed for a Terraform Registry source.
+  - CKV_TF_1
+  # The standalone "Dns" Defender plan is retired; DNS threat detection is included in
+  # Defender for Servers Plan 2, which security-baseline enables.
+  - CKV_AZURE_278

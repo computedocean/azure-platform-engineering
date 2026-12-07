@@ -1,0 +1,3 @@
+pim_subscription_id = "00000000-0000-0000-0000-000000000002"
+ca_policy_state     = "enabledForReportingButNotEnforced"
+allowed_countries   = ["US"]
