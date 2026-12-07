@@ -1,0 +1,31 @@
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan*
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+# Real variable files can hold environment data; examples are committed as *.tfvars.example
+*.tfvars
+!*.tfvars.example
+
+# Bicep build output (ARM JSON is generated in CI, not committed)
+bicep/**/*.json
+!bicep/bicepconfig.json
+
+# Reports
+reports/
+test-results/
+*.sarif
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
