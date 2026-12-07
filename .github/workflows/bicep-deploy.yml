@@ -1,0 +1,82 @@
+name: bicep-deploy
+
+# what-if on every change to bicep/ on main; deploy on manual dispatch behind
+# the "production" environment. OIDC only; skipped until AZURE_CLIENT_ID is set.
+on:
+  push:
+    branches: [main]
+    paths: ['bicep/**']
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy after reviewing what-if
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  LOCATION: southcentralus
+
+jobs:
+  what-if:
+    if: vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    environment: plan
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: what-if (management groups, at the parent management group)
+        run: >
+          az deployment mg what-if
+          --management-group-id "${{ vars.AZURE_PARENT_MANAGEMENT_GROUP_ID }}"
+          --location "$LOCATION"
+          --name "mg-${{ github.run_id }}"
+          --template-file bicep/management-groups/main.bicep
+          --parameters bicep/management-groups/main.bicepparam
+      - name: what-if (connectivity, at subscription)
+        run: >
+          az deployment sub what-if
+          --location "$LOCATION"
+          --name "conn-${{ github.run_id }}"
+          --template-file bicep/connectivity/main.bicep
+          --parameters bicep/connectivity/main.bicepparam
+
+  deploy:
+    if: vars.AZURE_CLIENT_ID != '' && github.event_name == 'workflow_dispatch' && inputs.deploy
+    needs: what-if
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: deploy management groups
+        run: >
+          az deployment mg create
+          --management-group-id "${{ vars.AZURE_PARENT_MANAGEMENT_GROUP_ID }}"
+          --location "$LOCATION"
+          --name "mg-${{ github.run_id }}"
+          --template-file bicep/management-groups/main.bicep
+          --parameters bicep/management-groups/main.bicepparam
+      - name: deploy connectivity
+        run: >
+          az deployment sub create
+          --location "$LOCATION"
+          --name "conn-${{ github.run_id }}"
+          --template-file bicep/connectivity/main.bicep
+          --parameters bicep/connectivity/main.bicepparam

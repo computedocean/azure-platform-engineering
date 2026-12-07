@@ -1,0 +1,40 @@
+# PSRule for Azure configuration: https://azure.github.io/PSRule.Rules.Azure/
+binding:
+  preferTargetInfo: true
+  targetType:
+    - resourceType
+    - type
+
+configuration:
+  # Expand Bicep and .bicepparam files so rules run against the resolved resources.
+  AZURE_BICEP_FILE_EXPANSION: true
+  AZURE_BICEP_PARAMS_FILE_EXPANSION: true
+  AZURE_PARAMETER_FILE_EXPANSION: true
+  AZURE_BICEP_FILE_EXPANSION_TIMEOUT: 30
+
+input:
+  pathIgnore:
+    - '.github/'
+    - 'docs/'
+    - 'terraform/'
+    - 'scripts/'
+    - 'tests/'
+    - '**/*.md'
+    # Expand via the .bicepparam files instead of the raw templates.
+    - 'bicep/**/*.bicep'
+    - '!bicep/**/*.bicepparam'
+
+include:
+  module:
+    - PSRule.Rules.Azure
+
+output:
+  culture:
+    - en-US
+
+execution:
+  unprocessedObject: Ignore
+  ruleSuppressed: Warn
+
+rule:
+  exclude: []

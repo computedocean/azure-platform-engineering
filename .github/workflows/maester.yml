@@ -1,0 +1,34 @@
+name: maester
+
+# Weekly tenant security test run: Maester built-in tests (EIDSCA, CISA, CIS)
+# plus tests/maester/Custom. OIDC to an app registration with read-only Graph
+# application permissions. Skipped until MAESTER_CLIENT_ID is set.
+on:
+  schedule:
+    - cron: "0 12 * * 1" # Mondays 12:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  maester:
+    if: vars.MAESTER_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    steps:
+      - name: Run Maester
+        uses: maester365/maester-action@v2.1.0
+        with:
+          tenant_id: ${{ vars.AZURE_TENANT_ID }}
+          client_id: ${{ vars.MAESTER_CLIENT_ID }}
+          include_private_tests: true
+          config_path: tests/maester/maester-config.json
+          include_previous_results: true
+          step_summary: Summary
+          artifact_upload: true
+          artifact_upload_html: true
+          disable_telemetry: true

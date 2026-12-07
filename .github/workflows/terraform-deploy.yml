@@ -1,0 +1,125 @@
+name: terraform-deploy
+
+# Plan on every change to main; apply only on manual dispatch, behind the
+# "production" environment (configure required reviewers on it).
+# Azure auth is OIDC workload identity federation: no client secret exists.
+# See docs/oidc-setup.md. Every job is skipped until AZURE_CLIENT_ID is set.
+on:
+  push:
+    branches: [main]
+    paths: ['terraform/**']
+  workflow_dispatch:
+    inputs:
+      stack:
+        description: Terraform stack to deploy
+        required: true
+        type: choice
+        options:
+          - platform-landing-zone
+          - connectivity-hub
+          - identity-zero-trust
+          - security-baseline
+          - ai-foundry-landing-zone
+      apply:
+        description: Apply the plan after review
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-deploy-${{ inputs.stack || 'all' }}
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: 1.17.3
+  TF_IN_AUTOMATION: "true"
+  ARM_USE_OIDC: "true"
+  ARM_USE_AZUREAD: "true"
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+jobs:
+  plan:
+    if: vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    environment: plan
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: ${{ fromJSON(inputs.stack && format('["{0}"]', inputs.stack) || '["platform-landing-zone","connectivity-hub","identity-zero-trust","security-baseline","ai-foundry-landing-zone"]') }}
+    defaults:
+      run:
+        working-directory: terraform/${{ matrix.stack }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+      - name: write tfvars from environment variable
+        # Non-secret identifiers only (subscription IDs, CIDRs). Stored as a GitHub
+        # environment variable named TFVARS_<STACK> with dashes as underscores.
+        env:
+          TFVARS: ${{ vars[format('TFVARS_{0}', matrix.stack)] }}
+        run: printf '%s\n' "$TFVARS" > ci.auto.tfvars
+      - name: terraform init
+        run: >
+          terraform init -input=false
+          -backend-config="resource_group_name=${{ vars.TFSTATE_RESOURCE_GROUP }}"
+          -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}"
+          -backend-config="container_name=tfstate"
+          -backend-config="key=${{ matrix.stack }}.tfstate"
+      - name: terraform plan
+        run: terraform plan -input=false -out=tfplan -lock-timeout=5m
+      - name: plan summary
+        run: |
+          {
+            echo "### Terraform plan: ${{ matrix.stack }}"
+            echo '```'
+            terraform show -no-color tfplan | tail -n 60
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tfplan-${{ matrix.stack }}
+          path: terraform/${{ matrix.stack }}/tfplan
+          retention-days: 5
+
+  apply:
+    if: vars.AZURE_CLIENT_ID != '' && github.event_name == 'workflow_dispatch' && inputs.apply
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: terraform/${{ inputs.stack }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: tfplan-${{ inputs.stack }}
+          path: terraform/${{ inputs.stack }}
+      - name: write tfvars from environment variable
+        env:
+          TFVARS: ${{ vars[format('TFVARS_{0}', inputs.stack)] }}
+        run: printf '%s\n' "$TFVARS" > ci.auto.tfvars
+      - name: terraform init
+        run: >
+          terraform init -input=false
+          -backend-config="resource_group_name=${{ vars.TFSTATE_RESOURCE_GROUP }}"
+          -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}"
+          -backend-config="container_name=tfstate"
+          -backend-config="key=${{ inputs.stack }}.tfstate"
+      - name: terraform apply (reviewed plan only)
+        run: terraform apply -input=false -auto-approve tfplan

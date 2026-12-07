@@ -1,0 +1,177 @@
+name: ci
+
+# Validates everything without an Azure subscription or any secret.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TF_VERSION: 1.17.3
+  TFLINT_VERSION: v0.66.0
+  BICEP_VERSION: v0.49.2
+
+jobs:
+  terraform:
+    name: terraform (${{ matrix.stack }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        stack:
+          - platform-landing-zone
+          - connectivity-hub
+          - identity-zero-trust
+          - security-baseline
+          - ai-foundry-landing-zone
+    defaults:
+      run:
+        working-directory: terraform/${{ matrix.stack }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff
+      - name: terraform init (no backend)
+        run: terraform init -backend=false -input=false
+      - name: terraform validate
+        run: terraform validate
+      - uses: terraform-linters/setup-tflint@v6
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+      - name: tflint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl"
+          tflint --config "$GITHUB_WORKSPACE/.tflint.hcl" --format compact
+
+  bicep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: install bicep
+        run: |
+          curl -fsSLo bicep "https://github.com/Azure/bicep/releases/download/${BICEP_VERSION}/bicep-linux-x64"
+          chmod +x bicep && sudo mv bicep /usr/local/bin/bicep
+          bicep --version
+      - name: build, lint and build-params
+        run: |
+          set -euo pipefail
+          for f in bicep/*/main.bicep; do
+            echo "::group::$f"
+            bicep build "$f" --stdout > /dev/null
+            bicep lint "$f"
+            p="${f%.bicep}.bicepparam"
+            if [ -f "$p" ]; then bicep build-params "$p" --stdout > /dev/null; fi
+            echo "::endgroup::"
+          done
+
+  arm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: JSON syntax
+        run: |
+          for f in arm/*/*.json; do python3 -m json.tool "$f" > /dev/null && echo "ok $f"; done
+      - name: ARM template test toolkit
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/Azure/arm-ttk.git "$env:RUNNER_TEMP/arm-ttk"
+          Import-Module "$env:RUNNER_TEMP/arm-ttk/arm-ttk/arm-ttk.psd1"
+          $results = Test-AzTemplate -TemplatePath ./arm/secure-storage-account/azuredeploy.json
+          $results | Format-Table -Property Name, Passed, Group -AutoSize | Out-String -Width 200 | Write-Host
+          $failed = @($results | Where-Object { -not $_.Passed })
+          foreach ($f in $failed) { foreach ($e in $f.Errors) { Write-Host "::error file=arm/secure-storage-account/azuredeploy.json::$($f.Name): $($e.Exception.Message)" } }
+          if ($failed.Count) { exit 1 }
+
+  checkov:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: checkov
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: .
+          framework: terraform,arm,github_actions
+          config_file: .checkov.yaml
+          output_format: cli,sarif
+          output_file_path: console,checkov.sarif
+      - name: upload SARIF
+        if: always() && hashFiles('checkov.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: checkov.sarif
+          category: checkov
+
+  psrule:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: install bicep (PSRule expands .bicepparam files with it)
+        run: |
+          curl -fsSLo bicep "https://github.com/Azure/bicep/releases/download/${BICEP_VERSION}/bicep-linux-x64"
+          chmod +x bicep && sudo mv bicep /usr/local/bin/bicep
+      - name: PSRule for Azure
+        uses: microsoft/ps-rule@v2.9.0
+        with:
+          modules: PSRule.Rules.Azure
+          inputPath: .
+          outputFormat: Sarif
+          outputPath: reports/ps-rule.sarif
+      - name: upload SARIF
+        if: always() && hashFiles('reports/ps-rule.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: reports/ps-rule.sarif
+          category: psrule
+
+  pester:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pester (crypto inventory)
+        shell: pwsh
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module Pester -MinimumVersion 5.6.0 -Force -Scope CurrentUser
+          Import-Module Pester -MinimumVersion 5.6.0
+          $cfg = New-PesterConfiguration
+          $cfg.Run.Path = './scripts/pqc/tests'
+          $cfg.Run.Exit = $true
+          $cfg.Output.Verbosity = 'Detailed'
+          $cfg.TestResult.Enabled = $true
+          $cfg.TestResult.OutputPath = 'test-results/pester.xml'
+          Invoke-Pester -Configuration $cfg
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          $issues = Invoke-ScriptAnalyzer -Path ./scripts, ./tests -Recurse -Severity Error, Warning -ExcludeRule PSUseShouldProcessForStateChangingFunctions
+          $issues | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+          if ($issues) { exit 1 }
+
+  actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: actionlint
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint -color

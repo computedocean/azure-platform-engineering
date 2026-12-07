@@ -18,3 +18,7 @@ skip-check:
   # bypass is a broad exception that a Zero Trust design avoids; access is via
   # private endpoint only.
   - CKV_AZURE_36
+  # GitHub Actions: deploy workflows take workflow_dispatch inputs on purpose (a
+  # choice of stack and an apply/deploy boolean; no free text reaches a shell).
+  # CKV_GHA_7 targets SLSA build-provenance pipelines, which these are not.
+  - CKV_GHA_7
