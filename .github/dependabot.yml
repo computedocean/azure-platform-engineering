@@ -12,6 +12,12 @@ updates:
       - /terraform/*
     schedule:
       interval: weekly
+    # AVM modules (avm-ptn-alz, avm-ptn-aiml-ai-foundry, ...) constrain
+    # azurerm to < 5.0. A major bump cannot resolve until AVM releases
+    # v5-compatible modules, so only take minor/patch updates for now.
+    ignore:
+      - dependency-name: "hashicorp/azurerm"
+        update-types: ["version-update:semver-major"]
     groups:
       terraform:
         patterns: ["*"]
