@@ -91,9 +91,7 @@
         "supportsHttpsTrafficOnly": true,
         "networkAcls": {
           "bypass": "None",
-          "defaultAction": "Deny",
-          "ipRules": [],
-          "virtualNetworkRules": []
+          "defaultAction": "Deny"
         },
         "encryption": {
           "keySource": "Microsoft.Storage",
