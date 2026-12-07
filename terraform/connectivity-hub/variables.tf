@@ -44,6 +44,12 @@ variable "private_dns_zones" {
     "privatelink.blob.core.windows.net",
     "privatelink.file.core.windows.net",
     "privatelink.monitor.azure.com",
+    # Microsoft Foundry + Agent Service dependencies (see terraform/ai-foundry-landing-zone)
+    "privatelink.services.ai.azure.com",
+    "privatelink.openai.azure.com",
+    "privatelink.cognitiveservices.azure.com",
+    "privatelink.search.windows.net",
+    "privatelink.documents.azure.com",
   ]
   description = "Private Link DNS zones hosted centrally in the hub and linked to it. Names follow https://learn.microsoft.com/azure/private-link/private-endpoint-dns."
 }

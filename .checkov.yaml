@@ -10,3 +10,11 @@ skip-check:
   # The standalone "Dns" Defender plan is retired; DNS threat detection is included in
   # Defender for Servers Plan 2, which security-baseline enables.
   - CKV_AZURE_278
+  # ARM: storage name and SKU come from parameters (allowedValues limits SKU to
+  # LRS/ZRS/GZRS, default ZRS); Checkov cannot resolve parameter expressions.
+  - CKV_AZURE_43
+  - CKV_AZURE_206
+  # ARM: networkAcls.bypass is deliberately "None". "Trusted Microsoft services"
+  # bypass is a broad exception that a Zero Trust design avoids; access is via
+  # private endpoint only.
+  - CKV_AZURE_36
