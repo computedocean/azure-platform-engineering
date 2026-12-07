@@ -1,0 +1,25 @@
+workload_subscription_id = "00000000-0000-0000-0000-000000000003"
+location                 = "eastus2"
+workload_name            = "aichat"
+spoke_address_space      = "10.10.0.0/22"
+hub_vnet_id              = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-alz-hub-southcentralus/providers/Microsoft.Network/virtualNetworks/vnet-alz-hub-southcentralus"
+
+private_dns_zone_ids = {
+  ai_services       = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-alz-hub-southcentralus/providers/Microsoft.Network/privateDnsZones/privatelink.services.ai.azure.com"
+  openai            = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-alz-hub-southcentralus/providers/Microsoft.Network/privateDnsZones/privatelink.openai.azure.com"
+  cognitiveservices = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-alz-hub-southcentralus/providers/Microsoft.Network/privateDnsZones/privatelink.cognitiveservices.azure.com"
+  search            = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-alz-hub-southcentralus/providers/Microsoft.Network/privateDnsZones/privatelink.search.windows.net"
+  cosmosdb          = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-alz-hub-southcentralus/providers/Microsoft.Network/privateDnsZones/privatelink.documents.azure.com"
+  blob              = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-alz-hub-southcentralus/providers/Microsoft.Network/privateDnsZones/privatelink.blob.core.windows.net"
+  keyvault          = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-alz-hub-southcentralus/providers/Microsoft.Network/privateDnsZones/privatelink.vaultcore.azure.net"
+}
+
+# Check current model names, versions and regional quota before deploying:
+# https://learn.microsoft.com/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure
+model_deployments = {
+  chat = {
+    name          = "chat"
+    model_name    = "gpt-4.1"
+    model_version = "2025-04-14"
+  }
+}
