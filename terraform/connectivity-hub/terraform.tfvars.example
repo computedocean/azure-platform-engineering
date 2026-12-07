@@ -1,0 +1,8 @@
+connectivity_subscription_id = "00000000-0000-0000-0000-000000000001"
+location                     = "southcentralus"
+hub_address_space            = "10.0.0.0/22"
+log_analytics_workspace_id   = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-alz-management-southcentralus/providers/Microsoft.OperationalInsights/workspaces/law-alz-management-southcentralus"
+
+key_vault_admin_principal_ids = {
+  platform_admins_pim_group = "00000000-0000-0000-0000-00000000aaaa"
+}

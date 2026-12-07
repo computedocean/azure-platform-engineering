@@ -1,0 +1,17 @@
+management_subscription_id = "00000000-0000-0000-0000-000000000000"
+location                   = "southcentralus"
+resource_prefix            = "alz"
+
+subscription_placement = {
+  connectivity = {
+    subscription_id       = "00000000-0000-0000-0000-000000000001"
+    management_group_name = "connectivity"
+  }
+}
+
+# Roll out noisy policies in audit-only mode first, then remove the override.
+policy_enforcement_overrides = {
+  connectivity = {
+    "Enable-DDoS-VNET" = "DoNotEnforce"
+  }
+}

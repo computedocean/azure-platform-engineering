@@ -1,0 +1,5 @@
+# Copy to backend.hcl (git-ignored values are fine to commit here: no secrets).
+# State is read with Entra ID auth (use_azuread_auth) and OIDC, so no storage keys exist anywhere.
+resource_group_name  = "rg-tfstate"
+storage_account_name = "sttfstate00000"
+container_name       = "tfstate"
