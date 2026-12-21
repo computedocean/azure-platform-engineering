@@ -65,7 +65,7 @@ module "spoke_vnet" {
 
 module "foundry" {
   source  = "Azure/avm-ptn-aiml-ai-foundry/azurerm"
-  version = "0.14.0"
+  version = "0.15.1"
 
   base_name                  = var.workload_name
   location                   = azurerm_resource_group.workload.location
